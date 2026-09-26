@@ -46,11 +46,11 @@ async def healthz():
 @app.get("/v1/metadata")
 async def metadata():
     return {
-        "team_name": "Vera Masters",
-        "team_members": ["AI Assistant"],
-        "model": "gemini-3.6-flash / composer-v1",
+        "team_name": "Jitender",
+        "team_members": ["Jitender"],
+        "model": "composer-v1 (rule-based)",
         "approach": "4-context structured composition engine with intent routing, auto-reply detection, and category-fit voice tuning",
-        "contact_email": "vera-team@magicpin.in",
+        "contact_email": "jitender_ug23@nsut.ac.in",
         "version": "1.0.0",
         "submitted_at": datetime.utcnow().isoformat() + "Z"
     }
