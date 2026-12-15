@@ -1,158 +1,71 @@
 # magicpin AI Challenge — Merchant AI Assistant ("Vera")
 
-**Team**: Vera Masters  
-**Version**: 1.0.0  
-**Framework**: 4-Context Structured Composition Engine (`CategoryContext`, `MerchantContext`, `TriggerContext`, `CustomerContext`)
+**Candidate**: Jitender (`jitender_ug23@nsut.ac.in`)  
+**Version**: 1.1.0  
+**Framework**: Deterministic 4-Context Structured Composition Engine (`CategoryContext`, `MerchantContext`, `TriggerContext`, `CustomerContext`)
 
 ---
 
 ## 1. Architecture & Approach
 
-Our Vera implementation is built around a stateful, decoupled **4-context composition framework** designed for maximum specificity, category alignment, and merchant compulsion.
+Our Vera implementation uses a stateful, deterministic **4-context composition engine** (`bot.py` + `composer.py` + `conversation_handlers.py`) optimized for strict grounding, zero hallucination, category-accurate voice, and sub-50ms latency.
 
 ```
-                    ┌─────────────────────────┐
-    CategoryContext ┼─►                       │
-    MerchantContext ┼─► Engagement Composition│──► Composed Message
-     TriggerContext ┼─►        Engine         │    (body, cta, send_as, rationale)
-    CustomerContext ┼─►                       │
-                    └─────────────────────────┘
+    CategoryContext ──┐
+    MerchantContext ──┼─► composer.compose() ──► Grounded Message
+     TriggerContext ──┤                          (body, cta, send_as, suppression_key, rationale)
+    CustomerContext ──┘
                                  │
                                  ▼
-                     Multi-Turn State Machine
-               (Auto-Reply / Intent / Hostile Router)
+                    ConversationHandler State Machine
+          (Opt-Out / Auto-Reply Exit / Intent Handoff / Off-Topic Redirect)
 ```
 
 ### Core Components
 
 1. **`composer.py` (`compose()`)**:
-   - Takes `category`, `merchant`, `trigger`, and optional `customer` dicts.
-   - **Scope-Aware Routing**: Automatically sets `send_as: "merchant_on_behalf"` for customer-scoped triggers (e.g. `recall_due`, `appointment_tomorrow`) and `send_as: "vera"` for merchant-facing nudges.
-   - **Specificity Anchoring**: Extracts exact figures (e.g., trial sizes, % caries reduction, 30-day views, 7-day call deltas, peer CTR benchmarks, and catalog prices) from input contexts. Never invents claims or fake citations.
-   - **Voice & Language Match**: Applies clinical/peer voice for dentists (`"Dr."` prefix, technical terms), warm tone for salons, operator tone for restaurants/gyms/pharmacies. Respects Hindi-English mix (`hi-en mix`) language preferences.
+   - **Strict Grounding (Zero Fabrication)**: Extracts verified metrics, digest citations, regulatory deadlines, batch numbers, active merchant offers vs. category catalog suggestions, and booking slots directly from the 4 pushed contexts.
+   - **Scope-Aware Attribution**: Uses `send_as: "merchant_on_behalf"` for customer-scoped triggers (`recall_due`, `appointment_tomorrow`, `chronic_refill_due`, `wedding_package_followup`, `customer_lapsed_hard`, `trial_followup`) and `send_as: "vera"` for merchant-facing triggers.
+   - **Category Voice & Language Matching**: Applies peer-clinical tone for dentists (avoiding `"Dr. Dr."` duplication), warm-practical tone for salons, operator nuances for restaurants (e.g., weekend vs. weeknight IPL insights), coaching tone for gyms, and precise recall/refill copy for pharmacies. Respects Hindi-English (`hi`) code-mix preferences and category taboo/URL scrubbing.
 
 2. **`conversation_handlers.py` (`ConversationHandler`)**:
-   - **Auto-Reply Detection**: Identifies automated WhatsApp Business canned replies (`"Thank you for contacting..."`, `"Our team will respond shortly"`) and executes graceful wait/exit strategies without burning turns.
-   - **Intent Transition Execution**: Detects merchant acceptance (`"yes"`, `"let's do it"`, `"send abstract"`) and immediately switches to action execution mode (confirming drafts/posts), avoiding re-qualification loops.
-   - **Hostility & Opt-Out Handling**: Detects opt-out keywords (`"stop"`, `"useless"`, `"spam"`) and closes the thread cleanly (`action: "end"`).
-   - **Off-Topic Redirection**: Handles out-of-scope requests (e.g. GST filing) with a polite refusal and seamless thread recovery.
+   - **Auto-Reply Detection & Exit**: Detects canned WhatsApp Business auto-replies and 3x verbatim repeats; sends one owner-flagging prompt on turn 1, backs off (`wait`) on repeat 2, and cleanly ends (`action: "end"`) on repeat 3+.
+   - **Intent Commitment Transition**: Detects explicit commitment (`"yes"`, `"let's do it"`, `"send abstract"`, `"confirm"`, `"1"`/`"2"`) and switches immediately to context-grounded execution without re-qualifying.
+   - **Opt-Out, Hostility & Off-Topic Routing**: Closes immediately on explicit opt-outs or pure abuse (and suppresses future ticks for that merchant/customer), while politely declining off-topic asks (e.g. GST filing) and redirecting back to the active engagement thread.
+   - **Anti-Repetition**: Tracks previously sent bodies per `conversation_id` to prevent verbatim repeats.
 
 3. **`bot.py` (FastAPI Server)**:
-   - Exposes all 5 required HTTPS endpoints: `/v1/healthz`, `/v1/metadata`, `/v1/context`, `/v1/tick`, `/v1/reply`.
-   - Maintains an in-memory context store with atomic version replacement and idempotent version handling.
+   - Exposes `/v1/healthz`, `/v1/metadata`, `/v1/context`, `/v1/tick`, `/v1/reply`, and optional `/v1/teardown`.
+   - Enforces strict version idempotency on `/v1/context` (`409` on same or older versions, atomic replace on higher version, `400` on invalid scope/body).
+   - Enforces `expires_at`, customer `reminder_opt_in` consent, cross-tick deduplication (`suppression_key`), urgency prioritization, max 2 actions per merchant per tick, and the 20-action-per-tick cap in `/v1/tick`.
 
 ---
 
-## 2. Key Compulsion Levers Applied
+## 2. Tradeoffs & What Additional Context Would Help
 
-- **Specific Proof Points**: Messages cite exact trial numbers (*"2,100-patient trial"*, *"38% caries reduction"*), local search stats (*"190 people searching in Sector 14"*), and peer benchmarks (*"peer average CTR 3.0%"*).
-- **Loss Aversion**: Alerts merchants when calls drop week-over-week or competitors open within 1.3km.
-- **Effort Externalization**: Drafts posts and patient messages ahead of time — reducing merchant effort to a single `"YES"` or `"CONFIRM"` reply.
-- **Single Primary CTA**: Limits CTAs to binary choices (`YES/NO`, `CONFIRM/CANCEL`) or slot choices (`Reply 1 or 2`).
-
----
-
-## 3. Project Structure
-
-```
-magic_pin/
-├── bot.py                     # FastAPI server (5 endpoints)
-├── composer.py                # Composition engine (compose())
-├── conversation_handlers.py   # Multi-turn reply handler
-├── requirements.txt           # Python dependencies
-├── Procfile                   # Process file for deployment
-├── railway.toml               # Railway deployment config
-├── runtime.txt                # Python version pin
-├── submission.jsonl            # Pre-generated test pair submissions
-├── judge_simulator.py         # Judge test harness
-├── dataset/                   # Seed data (categories, merchants, triggers)
-└── .gitignore                 # Git ignore rules
-```
+- **Deterministic Rules vs. External LLM Calls**: Choosing a deterministic 4-context rule engine guarantees `<50ms` response time (well under the 30s timeout), zero API cost/quota risk during the 60-minute evaluation window, identical repeatability for the same inputs, and zero invented facts. The tradeoff is less open-ended prose creativity on novel, unstructured merchant follow-up questions compared to a frontier LLM.
+- **In-Memory State Store**: Zero-dependency in-memory storage is fast and sufficient for single-instance evaluation; production scale across multiple workers would swap it for Redis/PostgreSQL.
+- **Additional Context That Would Help Most**: Richer per-merchant appointment calendar availability (exact open slots on `MerchantContext`) and itemized customer purchase/prescription history would eliminate slot/refill edge cases.
 
 ---
 
-## 4. Running Locally
+## 3. Running Locally & Testing
 
 ```bash
 # Install dependencies
 pip install -r requirements.txt
 
 # Start the bot server
-python bot.py
-# OR
 uvicorn bot:app --host 0.0.0.0 --port 8080
 
-# Run judge simulator (heuristic mode, no API key needed)
+# Run LLM-powered judge simulator (requires LLM_API_KEY in judge_simulator.py)
 python judge_simulator.py
-
-# Run judge simulator with LLM scoring (set API key first)
-# Windows PowerShell:
-$env:LLM_API_KEY="your_groq_api_key"; $env:LLM_PROVIDER="groq"; python judge_simulator.py
-# Linux/Mac:
-LLM_API_KEY=your_groq_api_key LLM_PROVIDER=groq python judge_simulator.py
 ```
 
 ---
 
-## 5. Deploy to Railway
+## 4. Deploy to Railway
 
-### Option A: Deploy via GitHub (Recommended)
-
-1. **Push to GitHub**:
-   ```bash
-   git init
-   git add .
-   git commit -m "Vera AI bot — magicpin challenge submission"
-   git remote add origin https://github.com/YOUR_USERNAME/magic_pin.git
-   git push -u origin main
-   ```
-
-2. **Deploy on Railway**:
-   - Go to [railway.app](https://railway.app) → New Project → Deploy from GitHub repo
-   - Select your `magic_pin` repository
-   - Railway auto-detects `requirements.txt` + `Procfile` and deploys
-   - Your bot URL will be: `https://magic-pin-production-XXXX.up.railway.app`
-
-3. **Run judge against deployed bot**:
-   ```bash
-   # Set BOT_URL to your Railway URL
-   $env:BOT_URL="https://YOUR-APP.up.railway.app"; python judge_simulator.py
-   ```
-
-### Option B: Deploy via Railway CLI
-
-```bash
-# Install Railway CLI
-npm install -g @railway/cli
-
-# Login and deploy
-railway login
-railway init
-railway up
-```
-
----
-
-## 6. Environment Variables (Railway Dashboard)
-
-| Variable | Value | Required |
-|----------|-------|----------|
-| `PORT` | Auto-set by Railway | ✅ Auto |
-| `LLM_API_KEY` | Your Groq/OpenAI key | Optional |
-| `LLM_PROVIDER` | `groq` / `openai` / `gemini` | Optional |
-| `LLM_MODEL` | e.g. `llama-3.3-70b-versatile` | Optional |
-
----
-
-## 7. Verification & Testing
-
-- Passed local harness test suite `judge_simulator.py` across all scenarios (`warmup`, `auto_reply`, `intent`, `hostile`, and `full_evaluation`) with an average score of **43/50 (86% - EXCELLENT)**.
-- Pre-generated canonical submission file `submission.jsonl` (25 test pairs).
-
----
-
-## 8. Tradeoffs & Future Enhancements
-
-- **Deterministic Fallback vs. Dynamic LLM**: Our architecture supports both zero-latency deterministic composition rules (for guaranteed constraint compliance and < 100ms response times) and frontier LLM generation when API keys are configured.
-- **Context Persistence**: Currently uses an in-memory state store for zero setup complexity. Production deployments can swap the storage layer for Redis or SQLite.
-- **Customer List Integration**: For customer-on-behalf messaging, Vera relies on structured customer contexts pushed from merchant CRM syncs.
+1. Push the repository to GitHub (`requirements.txt`, `Procfile`, `railway.toml`, `runtime.txt` are included).
+2. In Railway: **New Project → Deploy from GitHub repo** (auto-detects `uvicorn bot:app --host 0.0.0.0 --port ${PORT:-8080}` and healthcheck `/v1/healthz`).
+3. Update `BOT_URL` in `judge_simulator.py` to your public HTTPS URL and run `python judge_simulator.py` before submitting the URL.
